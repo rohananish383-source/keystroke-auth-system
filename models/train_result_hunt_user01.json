@@ -1,0 +1,6 @@
+{
+  "user_id": "hunt_user01",
+  "best_model": "random_forest",
+  "eer_pct": 8.89,
+  "model_file": "hunt_user01_random_forest_pipeline.joblib"
+}

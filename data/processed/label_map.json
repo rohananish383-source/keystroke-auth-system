@@ -1,0 +1,17 @@
+{
+  "casu_user01": 0,
+  "casu_user02": 1,
+  "casu_user03": 2,
+  "casu_user04": 3,
+  "casu_user05": 4,
+  "fast_user01": 5,
+  "fast_user02": 6,
+  "fast_user03": 7,
+  "fast_user04": 8,
+  "fast_user05": 9,
+  "hunt_user01": 10,
+  "hunt_user02": 11,
+  "hunt_user03": 12,
+  "hunt_user04": 13,
+  "hunt_user05": 14
+}

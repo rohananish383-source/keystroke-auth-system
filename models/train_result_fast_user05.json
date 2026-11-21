@@ -1,0 +1,6 @@
+{
+  "user_id": "fast_user05",
+  "best_model": "random_forest",
+  "eer_pct": 5.56,
+  "model_file": "fast_user05_random_forest_pipeline.joblib"
+}

@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyDynamics — Keystroke Dynamics Authentication System</title>
+  <meta name="description" content="KDAS: A behavioral biometric authentication platform that captures and analyses your unique keystroke timing patterns to verify identity." />
+  <meta name="robots" content="index, follow" />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* Page-specific spacing */
+    .main-content { padding: var(--sp-8) 0; }
+    .section-pad  { padding: var(--sp-8) 0; }
+  </style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════
+     NAVBAR
+═════════════════════════════════════════════ -->
+<nav class="navbar" role="navigation" aria-label="Main navigation">
+  <div class="navbar-inner">
+    <a href="#" class="brand" id="brand-logo" aria-label="KeyDynamics Home">
+      <div class="brand-icon" aria-hidden="true">⌨️</div>
+      <div>
+        <span class="brand-name">KeyDynamics</span>
+        <span class="brand-tag">KDAS v1.0</span>
+      </div>
+    </a>
+    <div class="nav-pills" role="tablist" aria-label="Page navigation">
+      <button class="nav-pill active" id="nav-capture" role="tab" aria-selected="true"  aria-controls="section-capture"  onclick="showSection('capture')">🎯 Capture</button>
+      <button class="nav-pill"        id="nav-sessions" role="tab" aria-selected="false" aria-controls="section-sessions" onclick="showSection('sessions')">📋 Sessions</button>
+      <button class="nav-pill"        id="nav-export"   role="tab" aria-selected="false" aria-controls="section-export"   onclick="showSection('export')">📤 Export</button>
+      <button class="nav-pill"        id="nav-guide"    role="tab" aria-selected="false" aria-controls="section-guide"    onclick="showSection('guide')">📖 Guide</button>
+    </div>
+    <span class="navbar-badge" aria-label="System status">BETA</span>
+  </div>
+</nav>
+
+<!-- ════════════════════════════════════════════
+     HERO
+═════════════════════════════════════════════ -->
+<header class="hero" role="banner">
+  <div class="hero-content">
+    <p class="hero-eyebrow">Behavioral Biometric Authentication</p>
+    <h1>Identify Users by <span>How They Type</span></h1>
+    <p>Capture sub-millisecond keystroke dynamics — dwell times, flight times, and rhythm patterns — to build a unique behavioral fingerprint.</p>
+    <div class="hero-actions">
+      <button class="btn btn-primary btn-lg" id="hero-start-btn" onclick="scrollToCapture()" aria-label="Start capturing keystrokes">
+        ⌨️ Start Capturing
+      </button>
+      <button class="btn btn-secondary btn-lg" id="hero-guide-btn" onclick="showSection('guide')" aria-label="Read documentation">
+        📖 Read the Guide
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════
+     MAIN CONTENT
+═════════════════════════════════════════════ -->
+<main class="container main-content" id="main-content">
+
+  <!-- ── CAPTURE SECTION ──────────────────── -->
+  <section class="page-section active" id="section-capture" role="tabpanel" aria-labelledby="nav-capture">
+
+    <!-- Live Stats Row -->
+    <div class="grid-4 mb-6" id="stats-row" aria-label="Live statistics">
+      <div class="stat-card" id="stat-dwell" aria-label="Average dwell time">
+        <div class="stat-label">Avg Dwell</div>
+        <div class="stat-value" id="val-dwell">—</div>
+        <div class="stat-unit">milliseconds</div>
+        <div class="stat-icon" aria-hidden="true">⏱</div>
+      </div>
+      <div class="stat-card cyan" id="stat-flight" aria-label="Average flight time">
+        <div class="stat-label">Avg Flight</div>
+        <div class="stat-value" id="val-flight">—</div>
+        <div class="stat-unit">milliseconds</div>
+        <div class="stat-icon" aria-hidden="true">✈</div>
+      </div>
+      <div class="stat-card green" id="stat-wpm" aria-label="Words per minute">
+        <div class="stat-label">Net WPM</div>
+        <div class="stat-value" id="val-wpm">—</div>
+        <div class="stat-unit">words / min</div>
+        <div class="stat-icon" aria-hidden="true">⚡</div>
+      </div>
+      <div class="stat-card amber" id="stat-error" aria-label="Error rate">
+        <div class="stat-label">Error Rate</div>
+        <div class="stat-value" id="val-error">—</div>
+        <div class="stat-unit">% backspace</div>
+        <div class="stat-icon" aria-hidden="true">⚠</div>
+      </div>
+    </div>
+
+    <div class="grid-2 gap-5">
+      <!-- LEFT COLUMN: Controls & Typing Interface -->
+      <div class="flex-col gap-5">
+
+        <!-- Session Setup Card -->
+        <div class="card" id="setup-card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Session Setup</div>
+              <div class="card-subtitle">Configure your capture session</div>
+            </div>
+            <span class="status-pill status-idle" id="session-status" aria-live="polite">
+              ● Idle
+            </span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="user-id-input">User ID / Profile Name</label>
+            <input type="text" class="form-input" id="user-id-input"
+              placeholder="e.g. alice_001 or test_user" maxlength="64"
+              aria-describedby="user-id-hint" />
+            <div class="form-hint" id="user-id-hint">This will be the label for your keystroke samples in the dataset.</div>
+          </div>
+
+          <!-- Mode Selector -->
+          <div class="form-group">
+            <label class="form-label">Capture Mode</label>
+            <div class="mode-tabs" role="tablist" aria-label="Typing mode">
+              <button class="mode-tab active" id="mode-tab-fixed" role="tab"
+                aria-selected="true" aria-controls="mode-panel-fixed"
+                onclick="switchMode('fixed')">📝 Fixed Phrase</button>
+              <button class="mode-tab" id="mode-tab-free" role="tab"
+                aria-selected="false" aria-controls="mode-panel-free"
+                onclick="switchMode('free')">🆓 Free Text</button>
+            </div>
+          </div>
+
+          <!-- Fixed Phrase Panel -->
+          <div id="mode-panel-fixed" role="tabpanel" aria-labelledby="mode-tab-fixed">
+            <div class="form-group">
+              <label class="form-label">Select Benchmark Phrase</label>
+              <div id="phrase-bank" aria-label="Phrase options">
+                <!-- Injected by JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Free Text Panel -->
+          <div id="mode-panel-free" class="hidden" role="tabpanel" aria-labelledby="mode-tab-free">
+            <div class="alert alert-info mb-4">
+              <span class="alert-icon" aria-hidden="true">ℹ️</span>
+              Type freely for 60 seconds. WPM and error rate are calculated live.
+            </div>
+            <div class="timer-wrap">
+              <div class="timer-label">
+                <span>Session Timer</span>
+                <span id="timer-display" aria-live="polite" aria-label="Remaining time">60s</span>
+              </div>
+              <div class="timer-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="60" aria-valuenow="60" aria-label="Time remaining">
+                <div class="timer-bar-fill" id="timer-bar-fill" style="width:100%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Privacy Toggle -->
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-label">🔒 Anonymize Key Labels</div>
+              <div class="toggle-desc">Replace character labels with FNV-1a hashes (raw chars never stored)</div>
+            </div>
+            <label class="toggle" aria-label="Toggle key anonymization">
+              <input type="checkbox" id="anonymize-toggle" aria-checked="false" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <hr class="divider" />
+
+          <!-- Session Controls -->
+          <div class="btn-group">
+            <button class="btn btn-primary" id="btn-start" onclick="startSession()" aria-label="Start recording session">
+              ▶ Start
+            </button>
+            <button class="btn btn-danger hidden" id="btn-stop" onclick="stopSession()" aria-label="Stop recording session">
+              ⏹ Stop
+            </button>
+            <button class="btn btn-secondary" id="btn-reset" onclick="resetSession()" aria-label="Reset session">
+              ↺ Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Typing Interface Card -->
+        <div class="card" id="typing-card">
+          <div class="card-header">
+            <div class="card-title">Typing Interface</div>
+            <div id="keystroke-counter" class="badge badge-blue" aria-live="polite" aria-label="Keystroke count">0 keystrokes</div>
+          </div>
+
+          <!-- Fixed Phrase Display -->
+          <div id="phrase-display-wrap" aria-label="Target phrase display">
+            <p class="text-muted mb-3" style="font-size:.8rem;">Type the phrase below. Click the input area or press any key to begin.</p>
+            <div id="phrase-display" aria-label="Target text" aria-live="off"></div>
+            <input type="text" id="hidden-input"
+              class="form-input mt-3"
+              placeholder="🎯 Type here — your keystrokes are being captured…"
+              autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+              aria-label="Keystroke capture input" />
+          </div>
+
+          <!-- Free Text Panel -->
+          <div id="free-text-wrap" class="hidden">
+            <p class="text-muted mb-3" style="font-size:.8rem;">Type anything for 60 seconds. Let your natural rhythm emerge.</p>
+            <div class="typing-area-wrap">
+              <textarea id="free-input"
+                placeholder="Start typing…"
+                autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                aria-label="Free text input"></textarea>
+            </div>
+          </div>
+
+          <!-- Completion Alert -->
+          <div class="alert alert-success mt-4 hidden" id="completion-alert" aria-live="assertive">
+            <span class="alert-icon" aria-hidden="true">✅</span>
+            <div>
+              <strong>Session complete!</strong>
+              Sample saved. Switch to <strong>Sessions</strong> tab to review or export.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT COLUMN: Visualizer & Live Log -->
+      <div class="flex-col gap-5">
+
+        <!-- Real-Time Visualizer Card -->
+        <div class="card" id="visualizer-card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Real-Time Keystroke Visualizer</div>
+              <div class="card-subtitle">Dwell (blue) · Flight (cyan) · Rollover (red)</div>
+            </div>
+            <div class="flex gap-2 items-center">
+              <span class="recording-dot hidden" id="rec-dot" aria-label="Recording indicator"></span>
+            </div>
+          </div>
+          <div class="viz-wrap">
+            <canvas id="viz-canvas" aria-label="Keystroke timing visualization" role="img"></canvas>
+          </div>
+
+          <!-- Mini stats below viz -->
+          <div class="grid-3 mt-4" style="gap: var(--sp-3);">
+            <div style="text-align:center; padding: var(--sp-3); background: var(--bg-input); border-radius: var(--r-md);">
+              <div style="font-size:.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Keystrokes</div>
+              <div style="font-size:1.3rem; font-weight:800; font-family:'JetBrains Mono',monospace; color:var(--navy);" id="mini-total">0</div>
+            </div>
+            <div style="text-align:center; padding: var(--sp-3); background: var(--bg-input); border-radius: var(--r-md);">
+              <div style="font-size:.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Rollovers</div>
+              <div style="font-size:1.3rem; font-weight:800; font-family:'JetBrains Mono',monospace; color:var(--danger);" id="mini-rollover">0</div>
+            </div>
+            <div style="text-align:center; padding: var(--sp-3); background: var(--bg-input); border-radius: var(--r-md);">
+              <div style="font-size:.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Samples</div>
+              <div style="font-size:1.3rem; font-weight:800; font-family:'JetBrains Mono',monospace; color:var(--success);" id="mini-samples">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Keystroke Log -->
+        <div class="card" id="log-card">
+          <div class="card-header">
+            <div class="card-title">Live Keystroke Log</div>
+            <button class="btn btn-sm btn-secondary" id="btn-clear-log" onclick="clearLog()" aria-label="Clear log">Clear</button>
+          </div>
+          <div class="ks-log" id="ks-log" aria-label="Keystroke timing log" aria-live="polite">
+            <div class="ks-log-row ks-log-header">
+              <span>#</span>
+              <span>Key</span>
+              <span>Dwell (ms)</span>
+              <span>Flight (ms)</span>
+              <span>Keydown (ms)</span>
+            </div>
+            <!-- Rows injected by JS -->
+          </div>
+        </div>
+
+        <!-- Progress (Fixed Phrase mode) -->
+        <div class="card hidden" id="progress-card">
+          <div class="card-header">
+            <div class="card-title">Phrase Completion</div>
+            <span class="badge badge-cyan" id="progress-badge">0%</span>
+          </div>
+          <div style="display:flex; align-items:center; gap: var(--sp-5);">
+            <div class="progress-ring-wrap">
+              <svg width="90" height="90" class="progress-ring" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%"   stop-color="#2563EB" />
+                    <stop offset="100%" stop-color="#06B6D4" />
+                  </linearGradient>
+                </defs>
+                <circle class="ring-bg" cx="45" cy="45" r="38" />
+                <circle class="ring-fill" id="ring-fill" cx="45" cy="45" r="38"
+                  stroke-dasharray="238.76" stroke-dashoffset="238.76" />
+              </svg>
+            </div>
+            <div>
+              <div style="font-size:0.85rem; color:var(--text-muted);">Characters typed</div>
+              <div style="font-size:1.5rem; font-weight:800; font-family:'JetBrains Mono',monospace; color:var(--navy);" id="chars-typed">0 / 0</div>
+              <div style="font-size:0.8rem; color:var(--text-muted); margin-top: var(--sp-1);">Phrase accuracy</div>
+              <div style="font-size:1.1rem; font-weight:700; color:var(--success);" id="phrase-accuracy">—</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ── SESSIONS SECTION ──────────────────── -->
+  <section class="page-section" id="section-sessions" role="tabpanel" aria-labelledby="nav-sessions">
+    <div class="section-pad">
+      <h2 class="section-title">Recorded Sessions</h2>
+      <p class="section-desc">All keystroke sessions captured in this browser. Sessions persist across reloads via localStorage.</p>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Session Log</div>
+            <div class="card-subtitle" id="session-count-label">Loading…</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-sm btn-secondary" id="btn-refresh-sessions" onclick="renderSessions()" aria-label="Refresh sessions">↻ Refresh</button>
+            <button class="btn btn-sm btn-danger" id="btn-clear-all" onclick="clearAllSessions()" aria-label="Clear all sessions">🗑 Clear All</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="session-table" aria-label="Session history">
+            <thead>
+              <tr>
+                <th scope="col">Session ID</th>
+                <th scope="col">User</th>
+                <th scope="col">Mode</th>
+                <th scope="col">Time</th>
+                <th scope="col">Keys</th>
+                <th scope="col">Avg Dwell</th>
+                <th scope="col">Avg Flight</th>
+                <th scope="col">WPM</th>
+                <th scope="col">Errors</th>
+              </tr>
+            </thead>
+            <tbody id="sessions-tbody">
+              <tr><td colspan="9" class="text-muted text-center" style="padding:2rem;">No sessions yet. Capture some keystrokes first.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── EXPORT SECTION ───────────────────── -->
+  <section class="page-section" id="section-export" role="tabpanel" aria-labelledby="nav-export">
+    <div class="section-pad">
+      <h2 class="section-title">Export Dataset</h2>
+      <p class="section-desc">Download your keystroke session data for use with the Python feature extraction and model training pipeline.</p>
+
+      <div class="grid-2 gap-5">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">JSON Export</div>
+            <span class="badge badge-blue">Full Fidelity</span>
+          </div>
+          <p class="text-muted mb-5">Exports the complete <code>keystrokes[]</code> array for every session, preserving all timing tuples <code>(key_code, keydown_ts, keyup_ts, dwell_ms, flight_ms)</code>.</p>
+          <div class="form-group">
+            <label class="form-label" for="json-user-filter">Filter by User (optional)</label>
+            <select class="form-select" id="json-user-filter" aria-label="Select user for JSON export">
+              <option value="">— All Users —</option>
+            </select>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" id="btn-dl-json" onclick="downloadJSON()" aria-label="Download JSON">
+              ⬇ Download JSON
+            </button>
+            <button class="btn btn-secondary" id="btn-preview-json" onclick="previewJSON()" aria-label="Preview JSON">
+              👁 Preview
+            </button>
+          </div>
+          <pre id="json-preview" style="display:none; background:var(--bg-input); border:1px solid var(--border); border-radius:var(--r-md); padding:var(--sp-4); font-size:.72rem; max-height:260px; overflow:auto; margin-top:var(--sp-4); font-family:'JetBrains Mono',monospace;" aria-label="JSON preview"></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">CSV Export</div>
+            <span class="badge badge-green">Summary Stats</span>
+          </div>
+          <p class="text-muted mb-5">Exports per-session aggregated statistics: avg dwell, std dwell, avg flight, std flight, WPM, error rate, etc. — ready for the Python pipeline.</p>
+          <div class="form-group">
+            <label class="form-label" for="csv-user-filter">Filter by User (optional)</label>
+            <select class="form-select" id="csv-user-filter" aria-label="Select user for CSV export">
+              <option value="">— All Users —</option>
+            </select>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" id="btn-dl-csv" onclick="downloadCSV()" aria-label="Download CSV">
+              ⬇ Download CSV
+            </button>
+            <button class="btn btn-secondary" id="btn-preview-csv" onclick="previewCSV()" aria-label="Preview CSV">
+              👁 Preview
+            </button>
+          </div>
+          <pre id="csv-preview" style="display:none; background:var(--bg-input); border:1px solid var(--border); border-radius:var(--r-md); padding:var(--sp-4); font-size:.72rem; max-height:260px; overflow:auto; margin-top:var(--sp-4); font-family:'JetBrains Mono',monospace;" aria-label="CSV preview"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── GUIDE SECTION ────────────────────── -->
+  <section class="page-section" id="section-guide" role="tabpanel" aria-labelledby="nav-guide">
+    <div class="section-pad">
+      <h2 class="section-title">📖 System Guide</h2>
+      <p class="section-desc">How to use KeyDynamics and what the metrics mean.</p>
+
+      <div class="grid-2 gap-5">
+        <div class="card">
+          <h3 style="margin-bottom:var(--sp-4); color:var(--navy);">⌨️ How Keystroke Dynamics Works</h3>
+          <p style="margin-bottom:var(--sp-3);">Every person types with a unique rhythm. KeyDynamics measures:</p>
+          <ul style="padding-left:var(--sp-5); color:var(--text-secondary); display:flex; flex-direction:column; gap:var(--sp-3);">
+            <li><strong style="color:var(--blue);">Dwell Time</strong> — How long each key is held down (keydown → keyup).</li>
+            <li><strong style="color:var(--cyan);">Flight Time</strong> — Time between releasing one key and pressing the next.</li>
+            <li><strong style="color:var(--danger);">Negative Flight (Rollover)</strong> — Next key pressed before previous key released. Common in fast typists.</li>
+            <li><strong style="color:var(--navy);">Digraph Latencies</strong> — Specific timing for letter-pair transitions (e.g. 'th', 'he').</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom:var(--sp-4); color:var(--navy);">🔧 Pipeline Integration</h3>
+          <ol style="padding-left:var(--sp-5); color:var(--text-secondary); display:flex; flex-direction:column; gap:var(--sp-3);">
+            <li>Capture sessions in <strong>Fixed Phrase</strong> or <strong>Free Text</strong> mode.</li>
+            <li>Export to <strong>JSON</strong> (full fidelity) or <strong>CSV</strong> (summary).</li>
+            <li>Run <code>generate_sample_data.py</code> for synthetic baseline data.</li>
+            <li>Run <code>feature_extraction.py</code> on raw JSON files.</li>
+            <li>Train models with <code>train_models.py</code> — outputs FAR/FRR/EER metrics and saves <code>.joblib</code> artifacts.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom:var(--sp-4); color:var(--navy);">📊 Metrics Explained</h3>
+          <table style="width:100%; font-size:.85rem; border-collapse:collapse;">
+            <tr style="border-bottom:1px solid var(--border);">
+              <td style="padding:var(--sp-2) 0; font-weight:600; color:var(--text-primary);">FAR</td>
+              <td style="padding:var(--sp-2) var(--sp-3); color:var(--text-secondary);">False Acceptance Rate — impostors incorrectly accepted</td>
+            </tr>
+            <tr style="border-bottom:1px solid var(--border);">
+              <td style="padding:var(--sp-2) 0; font-weight:600; color:var(--text-primary);">FRR</td>
+              <td style="padding:var(--sp-2) var(--sp-3); color:var(--text-secondary);">False Rejection Rate — genuine users incorrectly rejected</td>
+            </tr>
+            <tr style="border-bottom:1px solid var(--border);">
+              <td style="padding:var(--sp-2) 0; font-weight:600; color:var(--text-primary);">EER</td>
+              <td style="padding:var(--sp-2) var(--sp-3); color:var(--text-secondary);">Equal Error Rate — threshold where FAR = FRR (lower is better)</td>
+            </tr>
+            <tr>
+              <td style="padding:var(--sp-2) 0; font-weight:600; color:var(--text-primary);">WPM</td>
+              <td style="padding:var(--sp-2) var(--sp-3); color:var(--text-secondary);">Net WPM = (char count / 5) / minutes, excluding backspaces</td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom:var(--sp-4); color:var(--navy);">🔒 Privacy Notes</h3>
+          <ul style="padding-left:var(--sp-5); color:var(--text-secondary); display:flex; flex-direction:column; gap:var(--sp-3);">
+            <li>Enable <strong>Anonymize Key Labels</strong> to replace all character labels with FNV-1a hashes. Raw characters are never stored in plaintext.</li>
+            <li>All data is stored in browser <strong>localStorage</strong> — it never leaves your device unless you explicitly export it.</li>
+            <li>Sessions can be deleted individually or wiped entirely from the Sessions tab.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ════════════════════════════════════════════
+     FOOTER
+═════════════════════════════════════════════ -->
+<footer class="footer" role="contentinfo">
+  <p>KeyDynamics KDAS v1.0 — Behavioral Biometric Authentication Research Platform</p>
+  <p style="margin-top:4px;">All data remains local. Built with ❤️ for security research.</p>
+</footer>
+
+<!-- ════════════════════════════════════════════
+     APPLICATION SCRIPT (inline orchestrator)
+     Imports capture.js + dataset.js as ES modules
+═════════════════════════════════════════════ -->
+<script type="module">
+import { CaptureEngine } from './capture.js';
+import { DataStore, computeStats } from './dataset.js';
+
+/* ── Global state ────────────────────────── */
+const store  = new DataStore();
+let engine   = null;
+let captureMode    = 'fixed';
+let selectedPhrase = null;
+let phraseChars    = [];
+let currentCharIdx = 0;
+let timerInterval  = null;
+let statsInterval  = null;
+let freeSecondsLeft = 60;
+let rolloverCount  = 0;
+let isRecording    = false;
+
+/* ── Phrase bank ──────────────────────────── */
+const PHRASES = [
+  { id: 'p1', label: 'Classic Benchmark', text: 'The quick brown fox jumps over the lazy dog.' },
+  { id: 'p2', label: 'Security Phrase',   text: 'Security through behavioral biometrics is the future.' },
+  { id: 'p3', label: 'KDAS Sample',       text: 'Keystroke dynamics captures your unique typing rhythm.' },
+  { id: 'p4', label: 'Password Sim',      text: 'MyP@ssw0rd!2025' },
+  { id: 'p5', label: 'Sentence A',        text: 'Authentication beyond passwords is the next frontier.' },
+  { id: 'p6', label: 'Sentence B',        text: 'Every person types with a unique behavioral signature.' },
+];
+
+/* ── DOM references ──────────────────────── */
+const vizCanvas      = document.getElementById('viz-canvas');
+const hiddenInput    = document.getElementById('hidden-input');
+const freeInput      = document.getElementById('free-input');
+const phraseDisplay  = document.getElementById('phrase-display');
+const ksLog          = document.getElementById('ks-log');
+const ksCounter      = document.getElementById('keystroke-counter');
+const sessionStatus  = document.getElementById('session-status');
+const recDot         = document.getElementById('rec-dot');
+const completionAlert= document.getElementById('completion-alert');
+
+/* ═══════════════════════════════════════════
+   NAVIGATION
+══════════════════════════════════════════ */
+window.showSection = function(name) {
+  document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-pill').forEach(p => {
+    p.classList.remove('active');
+    p.setAttribute('aria-selected', 'false');
+  });
+  document.getElementById(`section-${name}`).classList.add('active');
+  const pill = document.getElementById(`nav-${name}`);
+  pill.classList.add('active');
+  pill.setAttribute('aria-selected', 'true');
+
+  if (name === 'sessions') renderSessions();
+  if (name === 'export')   populateUserFilters();
+};
+
+window.scrollToCapture = function() {
+  showSection('capture');
+  document.getElementById('main-content').scrollIntoView({ behavior: 'smooth' });
+};
+
+/* ═══════════════════════════════════════════
+   PHRASE BANK RENDER
+══════════════════════════════════════════ */
+function initPhraseBank() {
+  const bank = document.getElementById('phrase-bank');
+  bank.innerHTML = '';
+  PHRASES.forEach((p, i) => {
+    const btn = document.createElement('button');
+    btn.className = `phrase-chip${i === 0 ? ' selected' : ''}`;
+    btn.id = `phrase-chip-${p.id}`;
+    btn.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+    btn.setAttribute('aria-label', `Select phrase: ${p.label}`);
+    btn.textContent = p.label;
+    btn.onclick = () => selectPhrase(p);
+    bank.appendChild(btn);
+  });
+  selectPhrase(PHRASES[0]);
+}
+
+function selectPhrase(p) {
+  selectedPhrase = p;
+  document.querySelectorAll('.phrase-chip').forEach(c => {
+    const isThis = c.id === `phrase-chip-${p.id}`;
+    c.classList.toggle('selected', isThis);
+    c.setAttribute('aria-pressed', isThis ? 'true' : 'false');
+  });
+  renderPhraseDisplay(p.text, 0);
+  phraseChars   = [...p.text];
+  currentCharIdx = 0;
+  document.getElementById('chars-typed').textContent = `0 / ${phraseChars.length}`;
+}
+
+function renderPhraseDisplay(text, upTo, typed = '') {
+  phraseDisplay.innerHTML = '';
+  [...text].forEach((ch, i) => {
+    const span = document.createElement('span');
+    if (i < upTo) {
+      const ok = typed[i] === ch;
+      span.className = ok ? 'char-correct' : 'char-error';
+    } else if (i === upTo) {
+      span.className = 'char-active char-pending';
+    } else {
+      span.className = 'char-pending';
+    }
+    span.textContent = ch === ' ' ? '\u00A0' : ch;
+    phraseDisplay.appendChild(span);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   MODE SWITCHING
+══════════════════════════════════════════ */
+window.switchMode = function(mode) {
+  captureMode = mode;
+  const tabs = ['fixed', 'free'];
+  tabs.forEach(t => {
+    document.getElementById(`mode-tab-${t}`).classList.toggle('active', t === mode);
+    document.getElementById(`mode-tab-${t}`).setAttribute('aria-selected', t === mode ? 'true' : 'false');
+    document.getElementById(`mode-panel-${t}`).classList.toggle('hidden', t !== mode);
+  });
+  document.getElementById('phrase-display-wrap').classList.toggle('hidden', mode !== 'fixed');
+  document.getElementById('free-text-wrap').classList.toggle('hidden', mode !== 'free');
+  document.getElementById('progress-card').classList.toggle('hidden', mode !== 'fixed');
+};
+
+/* ═══════════════════════════════════════════
+   SESSION LIFECYCLE
+══════════════════════════════════════════ */
+window.startSession = function() {
+  const userId = document.getElementById('user-id-input').value.trim();
+  if (!userId) {
+    document.getElementById('user-id-input').focus();
+    document.getElementById('user-id-input').style.borderColor = 'var(--danger)';
+    setTimeout(() => document.getElementById('user-id-input').style.borderColor = '', 2000);
+    return;
+  }
+
+  isRecording    = true;
+  rolloverCount  = 0;
+  currentCharIdx = 0;
+
+  completionAlert.classList.add('hidden');
+  document.getElementById('btn-start').classList.add('hidden');
+  document.getElementById('btn-stop').classList.remove('hidden');
+  recDot.classList.remove('hidden');
+
+  setStatus('recording', '● Recording');
+  updateMiniSamples();
+
+  // Determine phrase
+  const phrase = captureMode === 'fixed' ? selectedPhrase?.text ?? null : null;
+  store.startSession(userId, captureMode, phrase);
+
+  const anonymize = document.getElementById('anonymize-toggle').checked;
+
+  // Init engine
+  engine = new CaptureEngine({
+    target:      captureMode === 'fixed' ? hiddenInput : freeInput,
+    anonymize,
+    canvas:      vizCanvas,
+    onKeystroke: handleKeystroke,
+    onRawKey:    () => {},
+  });
+  engine.start();
+
+  // Focus correct input
+  if (captureMode === 'fixed') {
+    hiddenInput.focus();
+    hiddenInput.value = '';
+    renderPhraseDisplay(selectedPhrase.text, 0);
+  } else {
+    freeInput.focus();
+    freeInput.value = '';
+    startTimer();
+  }
+
+  // Live stats update loop
+  statsInterval = setInterval(updateLiveStats, 500);
+};
+
+window.stopSession = function() {
+  if (!isRecording) return;
+  isRecording = false;
+  if (engine) { engine.stop(); engine = null; }
+  clearInterval(timerInterval);
+  clearInterval(statsInterval);
+  timerInterval = null;
+
+  const session = store.endSession();
+  updateLiveStats(session.stats);
+
+  document.getElementById('btn-start').classList.remove('hidden');
+  document.getElementById('btn-stop').classList.add('hidden');
+  recDot.classList.add('hidden');
+  setStatus('done', '✓ Done');
+  completionAlert.classList.remove('hidden');
+  updateMiniSamples();
+};
+
+window.resetSession = function() {
+  if (isRecording) stopSession();
+  store.cancelSession?.();
+  if (engine) { engine.stop(); engine = null; }
+  clearInterval(timerInterval);
+  clearInterval(statsInterval);
+
+  isRecording = false;
+  rolloverCount = 0;
+  currentCharIdx = 0;
+
+  ksLog.innerHTML = `<div class="ks-log-row ks-log-header">
+    <span>#</span><span>Key</span><span>Dwell (ms)</span><span>Flight (ms)</span><span>Keydown (ms)</span>
+  </div>`;
+  ksCounter.textContent = '0 keystrokes';
+
+  ['val-dwell','val-flight','val-wpm','val-error'].forEach(id => {
+    document.getElementById(id).textContent = '—';
+  });
+
+  document.getElementById('mini-total').textContent    = '0';
+  document.getElementById('mini-rollover').textContent = '0';
+  document.getElementById('btn-start').classList.remove('hidden');
+  document.getElementById('btn-stop').classList.add('hidden');
+  recDot.classList.add('hidden');
+  completionAlert.classList.add('hidden');
+  setStatus('idle', '● Idle');
+
+  if (selectedPhrase) renderPhraseDisplay(selectedPhrase.text, 0);
+  hiddenInput.value = '';
+  freeInput.value   = '';
+  resetTimerUI();
+};
+
+/* ═══════════════════════════════════════════
+   PER-KEYSTROKE HANDLER
+══════════════════════════════════════════ */
+function handleKeystroke(ks) {
+  if (!isRecording) return;
+  store.pushKeystroke(ks);
+
+  // Rollover counter
+  if (ks.flight_ms !== null && ks.flight_ms < 0) rolloverCount++;
+  document.getElementById('mini-rollover').textContent = rolloverCount;
+  document.getElementById('mini-total').textContent    = engine?.keystrokes?.length ?? 0;
+
+  // Update keystroke counter
+  const count = engine?.keystrokes?.length ?? 0;
+  ksCounter.textContent = `${count} keystrokes`;
+
+  // Append to log (max 60 rows visible)
+  appendLogRow(ks);
+
+  // Fixed phrase progress tracking
+  if (captureMode === 'fixed' && selectedPhrase) {
+    updatePhraseProgress(ks);
+  }
+}
+
+function appendLogRow(ks) {
+  // Remove oldest rows beyond 60
+  const rows = ksLog.querySelectorAll('.ks-log-row:not(.ks-log-header)');
+  if (rows.length >= 60) rows[0].remove();
+
+  const row   = document.createElement('div');
+  const isNeg = ks.flight_ms !== null && ks.flight_ms < 0;
+  const flightClass = isNeg ? 'ks-val-neg' : 'ks-val-flight';
+  const flightVal   = ks.flight_ms !== null
+    ? `<span class="${flightClass}">${ks.flight_ms.toFixed(1)}</span>`
+    : '<span class="text-muted">—</span>';
+
+  row.className = 'ks-log-row anim-fade-in';
+  row.innerHTML = `
+    <span>${ks.index + 1}</span>
+    <span class="font-mono">${escHtml(ks.key_name.slice(0, 10))}</span>
+    <span class="ks-val-dwell">${ks.dwell_ms.toFixed(1)}</span>
+    ${flightVal}
+    <span class="text-muted">${ks.keydown_ts.toFixed(0)}</span>
+  `;
+  ksLog.appendChild(row);
+  ksLog.scrollTop = ksLog.scrollHeight;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ─── Fixed phrase progress ────────────────── */
+function updatePhraseProgress(ks) {
+  if (!selectedPhrase) return;
+
+  const inputVal = hiddenInput.value;
+  currentCharIdx = inputVal.length;
+  const total    = phraseChars.length;
+  const pct      = total > 0 ? Math.round((currentCharIdx / total) * 100) : 0;
+
+  // Update ring
+  const circum = 238.76;
+  const offset = circum - (pct / 100) * circum;
+  document.getElementById('ring-fill').style.strokeDashoffset = offset;
+  document.getElementById('progress-badge').textContent = `${pct}%`;
+  document.getElementById('chars-typed').textContent = `${Math.min(currentCharIdx, total)} / ${total}`;
+
+  // Accuracy (correct chars / typed chars)
+  let correct = 0;
+  for (let i = 0; i < Math.min(currentCharIdx, total); i++) {
+    if (inputVal[i] === phraseChars[i]) correct++;
+  }
+  const acc = currentCharIdx > 0 ? ((correct / Math.min(currentCharIdx, total)) * 100).toFixed(1) : '—';
+  document.getElementById('phrase-accuracy').textContent = acc !== '—' ? `${acc}%` : '—';
+
+  // Re-render phrase chars
+  renderPhraseDisplay(selectedPhrase.text, currentCharIdx, inputVal);
+
+  // Auto-stop when phrase is complete
+  if (currentCharIdx >= total) {
+    setTimeout(stopSession, 300);
+  }
+}
+
+/* ─── Progress card visibility ─────────────── */
+document.getElementById('progress-card').classList.toggle('hidden', captureMode !== 'fixed');
+
+/* ═══════════════════════════════════════════
+   FREE TEXT TIMER
+══════════════════════════════════════════ */
+function startTimer() {
+  freeSecondsLeft = 60;
+  updateTimerUI(60);
+
+  timerInterval = setInterval(() => {
+    freeSecondsLeft--;
+    updateTimerUI(freeSecondsLeft);
+    if (freeSecondsLeft <= 0) {
+      clearInterval(timerInterval);
+      stopSession();
+    }
+  }, 1000);
+}
+
+function updateTimerUI(sec) {
+  document.getElementById('timer-display').textContent = `${sec}s`;
+  const pct = (sec / 60) * 100;
+  const fill = document.getElementById('timer-bar-fill');
+  fill.style.width = `${pct}%`;
+  fill.style.background = sec < 10
+    ? 'linear-gradient(90deg, #EF4444, #F87171)'
+    : 'var(--accent-grad)';
+  const bar = document.querySelector('.timer-bar-track');
+  if (bar) bar.setAttribute('aria-valuenow', sec);
+}
+
+function resetTimerUI() {
+  freeSecondsLeft = 60;
+  updateTimerUI(60);
+}
+
+/* ═══════════════════════════════════════════
+   LIVE STATS UPDATE
+══════════════════════════════════════════ */
+function updateLiveStats(explicitStats) {
+  const stats = explicitStats ?? store.getLiveStats();
+  if (!stats) return;
+  document.getElementById('val-dwell').textContent  = stats.avg_dwell_ms  ?? '—';
+  document.getElementById('val-flight').textContent = stats.avg_flight_ms ?? '—';
+  document.getElementById('val-wpm').textContent    = stats.wpm           ?? '—';
+  document.getElementById('val-error').textContent  = stats.error_rate_pct !== undefined ? `${stats.error_rate_pct}%` : '—';
+}
+
+function setStatus(type, text) {
+  sessionStatus.className = `status-pill status-${type}`;
+  sessionStatus.textContent = text;
+}
+
+function updateMiniSamples() {
+  const all = store.getAllSessions().length;
+  document.getElementById('mini-samples').textContent = all;
+}
+
+/* ═══════════════════════════════════════════
+   LOG CONTROLS
+══════════════════════════════════════════ */
+window.clearLog = function() {
+  ksLog.innerHTML = `<div class="ks-log-row ks-log-header">
+    <span>#</span><span>Key</span><span>Dwell (ms)</span><span>Flight (ms)</span><span>Keydown (ms)</span>
+  </div>`;
+};
+
+/* ═══════════════════════════════════════════
+   SESSIONS TABLE
+══════════════════════════════════════════ */
+window.renderSessions = function() {
+  const sessions = store.getAllSessions().reverse();
+  const tbody    = document.getElementById('sessions-tbody');
+  document.getElementById('session-count-label').textContent = `${sessions.length} session${sessions.length !== 1 ? 's' : ''} recorded`;
+
+  if (sessions.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="text-muted text-center" style="padding:2rem;">No sessions recorded yet.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = sessions.map(s => {
+    const st    = s.stats ?? {};
+    const modeB = s.mode === 'fixed'
+      ? `<span class="badge badge-blue">Fixed</span>`
+      : `<span class="badge badge-cyan">Free</span>`;
+    const ts    = new Date(s.start_time).toLocaleString();
+    return `<tr>
+      <td class="font-mono" style="font-size:.78rem;">${escHtml(s.id.slice(-18))}</td>
+      <td><strong>${escHtml(s.user_id)}</strong></td>
+      <td>${modeB}</td>
+      <td style="font-size:.8rem; color:var(--text-muted);">${ts}</td>
+      <td>${st.keystroke_count ?? '—'}</td>
+      <td>${st.avg_dwell_ms ?? '—'} ms</td>
+      <td>${st.avg_flight_ms ?? '—'} ms</td>
+      <td>${st.wpm ?? '—'}</td>
+      <td>${st.error_rate_pct ?? '—'}%</td>
+    </tr>`;
+  }).join('');
+};
+
+window.clearAllSessions = function() {
+  if (!confirm('Delete ALL sessions? This cannot be undone.')) return;
+  store.clearAll();
+  renderSessions();
+  updateMiniSamples();
+};
+
+/* ═══════════════════════════════════════════
+   EXPORT
+══════════════════════════════════════════ */
+function populateUserFilters() {
+  const users = ['', ...store.getUserIds()];
+  ['json-user-filter', 'csv-user-filter'].forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = users.map(u => `<option value="${escHtml(u)}">${u ? escHtml(u) : '— All Users —'}</option>`).join('');
+  });
+}
+
+window.downloadJSON = function() {
+  const uid = document.getElementById('json-user-filter').value || null;
+  store.downloadJSON(uid);
+};
+window.downloadCSV  = function() {
+  const uid = document.getElementById('csv-user-filter').value || null;
+  store.downloadCSV(uid);
+};
+
+window.previewJSON = function() {
+  const uid  = document.getElementById('json-user-filter').value || null;
+  const pre  = document.getElementById('json-preview');
+  const text = store.exportJSON(uid);
+  pre.textContent = text.length > 3000 ? text.slice(0, 3000) + '\n…(truncated)' : text;
+  pre.style.display = pre.style.display === 'none' ? 'block' : 'none';
+};
+window.previewCSV = function() {
+  const uid  = document.getElementById('csv-user-filter').value || null;
+  const pre  = document.getElementById('csv-preview');
+  pre.textContent = store.exportCSV(uid) || '(no data)';
+  pre.style.display = pre.style.display === 'none' ? 'block' : 'none';
+};
+
+/* ═══════════════════════════════════════════
+   INIT
+══════════════════════════════════════════ */
+initPhraseBank();
+updateMiniSamples();
+
+// Resize canvas on load
+window.addEventListener('resize', () => {
+  vizCanvas.width  = vizCanvas.offsetWidth;
+  vizCanvas.height = vizCanvas.offsetHeight;
+});
+vizCanvas.width  = vizCanvas.offsetWidth  || 600;
+vizCanvas.height = vizCanvas.offsetHeight || 130;
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "user_id": "fast_user02",
+  "best_model": "svm_rbf",
+  "eer_pct": 11.11,
+  "model_file": "fast_user02_svm_rbf_pipeline.joblib"
+}

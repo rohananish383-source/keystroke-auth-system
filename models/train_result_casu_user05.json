@@ -1,0 +1,6 @@
+{
+  "user_id": "casu_user05",
+  "best_model": "random_forest",
+  "eer_pct": 8.89,
+  "model_file": "casu_user05_random_forest_pipeline.joblib"
+}

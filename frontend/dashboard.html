@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyDynamics — Secure Dashboard</title>
+  <meta name="description" content="KeyDynamics KDAS protected dashboard with live biometric trust monitoring and continuous authentication." />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* ── Dashboard-specific overrides ──────────────────── */
+    body { background: #F0F4F8; }
+
+    /* Top bar inside dashboard content */
+    .dash-topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: var(--sp-5) var(--sp-8);
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .dash-user-info { display: flex; align-items: center; gap: var(--sp-4); }
+    .dash-avatar {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: var(--accent-grad);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; font-weight: 800; color: #fff;
+      box-shadow: 0 0 12px rgba(37,99,235,.35);
+    }
+    .dash-username { font-weight: 700; color: var(--navy); font-size: 0.95rem; }
+    .dash-role     { font-size: 0.75rem; color: var(--text-muted); }
+
+    /* Trust meter widget */
+    .trust-meter-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--r-xl); padding: var(--sp-6);
+      box-shadow: var(--shadow-card);
+      position: relative; overflow: hidden;
+    }
+    .trust-meter-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 4px;
+      background: var(--accent-grad);
+      transition: background 0.6s ease;
+    }
+    .trust-meter-card.state-allow::before    { background: linear-gradient(90deg, #10B981, #34D399); }
+    .trust-meter-card.state-warn::before     { background: linear-gradient(90deg, #F59E0B, #FCD34D); }
+    .trust-meter-card.state-lock::before     { background: linear-gradient(90deg, #EF4444, #F87171); }
+
+    /* Circular trust gauge */
+    .trust-gauge-wrap {
+      display: flex; flex-direction: column; align-items: center;
+      padding: var(--sp-6) 0 var(--sp-4);
+    }
+    .trust-gauge {
+      position: relative; width: 180px; height: 180px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .trust-gauge svg {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      transform: rotate(-90deg);
+    }
+    .trust-gauge-inner {
+      text-align: center; z-index: 1;
+    }
+    .trust-pct {
+      font-size: 2.5rem; font-weight: 900; letter-spacing: -0.05em;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--navy);
+      transition: color 0.5s ease;
+    }
+    .trust-pct.state-allow { color: #059669; }
+    .trust-pct.state-warn  { color: #D97706; }
+    .trust-pct.state-lock  { color: #DC2626; }
+    .trust-label {
+      font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.12em; color: var(--text-muted); margin-top: 2px;
+    }
+
+    /* State badge below gauge */
+    .state-badge {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      padding: 0.45rem 1.1rem; border-radius: var(--r-pill);
+      font-size: 0.82rem; font-weight: 700; margin-top: 0.75rem;
+      transition: all 0.4s ease;
+    }
+    .state-badge.allow { background: rgba(16,185,129,.12); color: #059669; border: 1.5px solid rgba(16,185,129,.3); }
+    .state-badge.warn  { background: rgba(245,158,11,.1);  color: #D97706; border: 1.5px solid rgba(245,158,11,.3); animation: warn-pulse 2s ease infinite; }
+    .state-badge.lock  { background: rgba(239,68,68,.1);   color: #DC2626; border: 1.5px solid rgba(239,68,68,.3);  animation: warn-pulse 0.8s ease infinite; }
+
+    @keyframes warn-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+
+    /* Score history sparkline */
+    .sparkline-wrap {
+      border: 1px solid var(--border); border-radius: var(--r-md);
+      background: var(--bg-input); overflow: hidden; margin-top: var(--sp-4);
+    }
+    #sparkline-canvas { display: block; width: 100%; height: 60px; }
+
+    /* Typing area for continuous auth */
+    .sandbox-area {
+      background: var(--bg-input);
+      border: 2px dashed var(--border);
+      border-radius: var(--r-lg);
+      padding: var(--sp-5);
+      transition: border-color var(--t-base);
+    }
+    .sandbox-area:focus-within {
+      border-color: var(--blue);
+      border-style: solid;
+      box-shadow: 0 0 0 4px rgba(37,99,235,.08);
+    }
+    #sandbox-input {
+      width: 100%; min-height: 120px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem; line-height: 1.7;
+      background: transparent; border: none; outline: none;
+      color: var(--text-primary); resize: none;
+    }
+
+    /* Security events log */
+    .event-log {
+      max-height: 250px; overflow-y: auto;
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: var(--sp-3);
+    }
+    .event-row {
+      display: flex; align-items: flex-start; gap: var(--sp-3);
+      padding: var(--sp-2) 0;
+      border-bottom: 1px solid var(--border); font-size: 0.8rem;
+      animation: fadeIn 0.3s ease forwards;
+    }
+    .event-row:last-child { border-bottom: none; }
+    .event-time  { color: var(--text-muted); white-space: nowrap; font-family: 'JetBrains Mono', monospace; }
+    .event-icon  { flex-shrink: 0; }
+    .event-text  { color: var(--text-secondary); }
+    .event-text strong { color: var(--text-primary); }
+
+    /* Lock overlay */
+    .lock-overlay {
+      display: none;
+      position: fixed; inset: 0; z-index: 999;
+      background: rgba(15,32,64,.85);
+      backdrop-filter: blur(8px);
+      align-items: center; justify-content: center;
+    }
+    .lock-overlay.show { display: flex; }
+    .lock-card {
+      background: var(--bg-card); border-radius: var(--r-xl);
+      padding: 2.5rem; max-width: 420px; width: 90%;
+      text-align: center; box-shadow: 0 24px 80px rgba(0,0,0,.35);
+    }
+    .lock-card h2 { color: var(--danger); margin: 1rem 0 0.5rem; }
+
+    /* Re-auth modal */
+    .reauth-banner {
+      display: none;
+      position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 200;
+      background: var(--bg-card); border: 1.5px solid var(--warning);
+      border-radius: var(--r-lg); padding: var(--sp-5);
+      box-shadow: 0 8px 32px rgba(0,0,0,.2); max-width: 360px;
+      animation: slideUp 0.3s ease forwards;
+    }
+    .reauth-banner.show { display: block; }
+
+    /* Mock corporate content */
+    .corp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-5); }
+    .corp-metric {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: var(--sp-5);
+      box-shadow: var(--shadow-sm); transition: transform var(--t-base);
+    }
+    .corp-metric:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+    .corp-metric-val { font-size: 1.75rem; font-weight: 900; font-family: 'JetBrains Mono', monospace; color: var(--navy); }
+    .corp-metric-lbl { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .1em; margin-top: 4px; }
+
+    /* Connection indicator */
+    .ws-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--text-muted); display: inline-block; margin-right: 4px;
+    }
+    .ws-dot.connected { background: var(--success); animation: recording-pulse 3s ease infinite; }
+    .ws-dot.error     { background: var(--danger); }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════
+     NAVBAR
+══════════════════════════════════════════ -->
+<nav class="navbar" role="navigation" aria-label="Main navigation">
+  <div class="navbar-inner">
+    <a href="index.html" class="brand" aria-label="KeyDynamics Home">
+      <div class="brand-icon" aria-hidden="true">⌨️</div>
+      <div>
+        <span class="brand-name">KeyDynamics</span>
+        <span class="brand-tag">KDAS v2.0 — SECURE SESSION</span>
+      </div>
+    </a>
+    <div style="display:flex; align-items:center; gap:var(--sp-5);">
+      <span id="ws-status-label" style="font-size:0.78rem; color:rgba(255,255,255,.5);">
+        <span class="ws-dot" id="ws-dot"></span>
+        <span id="ws-status-text">Connecting…</span>
+      </span>
+      <button class="btn btn-sm btn-danger" id="logout-btn" onclick="handleLogout()"
+        aria-label="Sign out">🚪 Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════
+     DASHBOARD TOPBAR
+══════════════════════════════════════════ -->
+<div class="dash-topbar">
+  <div class="dash-user-info">
+    <div class="dash-avatar" id="dash-avatar" aria-hidden="true">?</div>
+    <div>
+      <div class="dash-username" id="dash-username">Loading…</div>
+      <div class="dash-role">Senior Analyst — Security Operations</div>
+    </div>
+  </div>
+  <div style="display:flex; align-items:center; gap:var(--sp-4); flex-wrap:wrap;">
+    <div style="font-size:0.78rem; color:var(--text-muted);">
+      Session started: <span id="session-start-time" style="font-weight:600;"></span>
+    </div>
+    <span class="badge badge-blue" id="enrolled-badge" style="display:none;">🧬 Biometric Active</span>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MAIN DASHBOARD
+══════════════════════════════════════════ -->
+<main class="container" style="padding: var(--sp-6) var(--sp-6);" role="main">
+
+  <div style="display:grid; grid-template-columns: 320px 1fr; gap: var(--sp-6); align-items: start;">
+
+    <!-- ── LEFT: Trust Meter Panel ──────────── -->
+    <div class="flex-col gap-5">
+
+      <!-- Live Trust Meter -->
+      <div class="trust-meter-card state-allow" id="trust-meter-card"
+        aria-label="Live biometric trust meter">
+        <div class="card-header" style="margin-bottom: var(--sp-4);">
+          <div>
+            <div class="card-title">🛡️ Live Trust Meter</div>
+            <div class="card-subtitle">Biometric confidence — updates every 10s</div>
+          </div>
+          <div style="font-size: 0.72rem; color: var(--text-muted);">
+            Score #<span id="score-index">0</span>
+          </div>
+        </div>
+
+        <div class="trust-gauge-wrap">
+          <div class="trust-gauge" role="meter" aria-valuenow="100"
+            aria-valuemin="0" aria-valuemax="100" aria-label="Trust score">
+            <svg viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">
+              <!-- Background track -->
+              <circle cx="90" cy="90" r="76"
+                fill="none" stroke="#E2E8F0" stroke-width="12" stroke-linecap="round"
+                stroke-dasharray="478" stroke-dashoffset="0" />
+              <!-- Animated fill -->
+              <circle cx="90" cy="90" r="76" id="trust-gauge-circle"
+                fill="none" stroke="url(#gaugeGrad)" stroke-width="12" stroke-linecap="round"
+                stroke-dasharray="478" stroke-dashoffset="0"
+                style="transition: stroke-dashoffset 0.8s cubic-bezier(.22,.68,0,1.2), stroke 0.5s ease;" />
+              <defs>
+                <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" id="grad-stop-1" stop-color="#10B981" />
+                  <stop offset="100%" id="grad-stop-2" stop-color="#34D399" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div class="trust-gauge-inner">
+              <div class="trust-pct state-allow" id="trust-pct" aria-live="polite">100%</div>
+              <div class="trust-label">TRUST</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="text-align:center;">
+          <span class="state-badge allow" id="state-badge" role="status" aria-live="assertive">
+            ✅ Verified — Allow
+          </span>
+        </div>
+
+        <!-- Sparkline history -->
+        <div class="sparkline-wrap mt-5">
+          <canvas id="sparkline-canvas" aria-label="Trust score history" role="img"></canvas>
+        </div>
+
+        <!-- Score breakdown -->
+        <div class="grid-2 mt-4" style="gap: var(--sp-3);">
+          <div style="text-align:center; padding: var(--sp-3); background: var(--bg-input); border-radius: var(--r-md);">
+            <div style="font-size:0.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Raw Score</div>
+            <div style="font-size:1.1rem; font-weight:800; font-family:'JetBrains Mono',monospace; color:var(--navy);" id="raw-score-val">—</div>
+          </div>
+          <div style="text-align:center; padding: var(--sp-3); background: var(--bg-input); border-radius: var(--r-md);">
+            <div style="font-size:0.7rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">Window</div>
+            <div style="font-size:1.1rem; font-weight:800; font-family:'JetBrains Mono',monospace; color:var(--navy);" id="window-size-val">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Security Events Log -->
+      <div class="card" aria-label="Security events log">
+        <div class="card-header">
+          <div class="card-title">🔔 Security Events</div>
+          <button class="btn btn-sm btn-secondary" onclick="clearEventLog()" id="clear-events-btn">Clear</button>
+        </div>
+        <div class="event-log" id="event-log" aria-live="polite" aria-label="Security events">
+          <div class="event-row">
+            <span class="event-time">--:--:--</span>
+            <span class="event-icon">📋</span>
+            <span class="event-text">Session initialized. Waiting for continuous auth data…</span>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /left column -->
+
+    <!-- ── RIGHT: Dashboard Content ─────────── -->
+    <div class="flex-col gap-5">
+
+      <!-- Mock corporate KPI metrics -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📊 SecureCorp Analytics Dashboard</div>
+          <span class="badge badge-green">Live Data</span>
+        </div>
+        <div class="corp-grid">
+          <div class="corp-metric">
+            <div class="corp-metric-val" id="kpi-1">1,284</div>
+            <div class="corp-metric-lbl">Active Users Today</div>
+          </div>
+          <div class="corp-metric">
+            <div class="corp-metric-val" id="kpi-2">98.7%</div>
+            <div class="corp-metric-lbl">Auth Success Rate</div>
+          </div>
+          <div class="corp-metric">
+            <div class="corp-metric-val" id="kpi-3">3</div>
+            <div class="corp-metric-lbl">Security Alerts</div>
+          </div>
+          <div class="corp-metric">
+            <div class="corp-metric-val" id="kpi-4">0.4s</div>
+            <div class="corp-metric-lbl">Avg Response Time</div>
+          </div>
+          <div class="corp-metric">
+            <div class="corp-metric-val" id="kpi-5">12.3K</div>
+            <div class="corp-metric-lbl">API Requests / hour</div>
+          </div>
+          <div class="corp-metric">
+            <div class="corp-metric-val text-success" id="kpi-6">4.2%</div>
+            <div class="corp-metric-lbl">Biometric EER (Avg)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Continuous auth typing sandbox -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">⌨️ Continuous Auth Sandbox</div>
+            <div class="card-subtitle">
+              Type anything here — your keystrokes drive the live trust score above
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:var(--sp-2);">
+            <span class="recording-dot" id="sandbox-rec-dot" style="display:none;"></span>
+            <span id="sandbox-ks-count" class="badge badge-blue">0 keystrokes</span>
+          </div>
+        </div>
+        <div class="sandbox-area">
+          <textarea id="sandbox-input"
+            placeholder="Start typing here to feed the continuous authentication engine…
+The trust meter will update after ~10 seconds of typing.
+Your biometric pattern is being compared against your enrolled model in real-time."
+            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+            aria-label="Continuous authentication typing area"
+          ></textarea>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:var(--sp-3); font-size:0.78rem; color:var(--text-muted);">
+          <span>Privacy: only keystroke timing patterns are analyzed — text content is never sent</span>
+          <button class="btn btn-sm btn-secondary" onclick="forceTrustScore()" id="force-score-btn">
+            ⚡ Force Score Now
+          </button>
+        </div>
+      </div>
+
+      <!-- Enrollment reminder (shown only if not enrolled) -->
+      <div class="card" id="enroll-reminder" style="display:none;">
+        <div class="card-header">
+          <div class="card-title">🧬 Complete Your Enrollment</div>
+          <span class="badge badge-amber">Pending</span>
+        </div>
+        <p style="color:var(--text-muted); margin-bottom:var(--sp-5);">
+          Your biometric model has not been trained yet. Enroll your typing pattern to enable
+          continuous authentication and the live trust meter.
+        </p>
+        <a href="login.html" class="btn btn-primary" id="enroll-now-link">
+          🧬 Enroll Now →
+        </a>
+      </div>
+
+      <!-- Session details card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🔐 Session Details</div>
+          <span class="status-pill status-recording" style="font-size:0.72rem;">ACTIVE</span>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4); font-size:0.875rem;">
+          <div>
+            <div style="color:var(--text-muted); font-size:0.75rem; font-weight:600; text-transform:uppercase; margin-bottom:4px;">User ID</div>
+            <div id="detail-userid" style="font-family:'JetBrains Mono',monospace; color:var(--navy); font-size:0.8rem;">—</div>
+          </div>
+          <div>
+            <div style="color:var(--text-muted); font-size:0.75rem; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Username</div>
+            <div id="detail-username" style="font-weight:600; color:var(--navy);">—</div>
+          </div>
+          <div>
+            <div style="color:var(--text-muted); font-size:0.75rem; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Session Start</div>
+            <div id="detail-start" style="color:var(--text-secondary);">—</div>
+          </div>
+          <div>
+            <div style="color:var(--text-muted); font-size:0.75rem; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Auth Method</div>
+            <div style="color:var(--text-secondary);">Password + Keystroke Biometric</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /right column -->
+  </div>
+
+</main>
+
+<!-- ══ LOCK OVERLAY ═══════════════════════ -->
+<div class="lock-overlay" id="lock-overlay" role="alertdialog"
+  aria-modal="true" aria-labelledby="lock-title">
+  <div class="lock-card">
+    <div style="font-size:3.5rem;">🔒</div>
+    <h2 id="lock-title">Session Locked</h2>
+    <p style="color:var(--text-muted); margin-bottom:1.5rem;">
+      Your behavioral pattern no longer matches your enrolled profile.
+      Please re-authenticate to continue.
+    </p>
+    <button class="btn btn-danger btn-lg" style="width:100%; justify-content:center;"
+      onclick="handleLogout()">
+      🔑 Re-authenticate
+    </button>
+  </div>
+</div>
+
+<!-- ══ RE-AUTH BANNER ═══════════════════════ -->
+<div class="reauth-banner" id="reauth-banner" role="alert" aria-live="assertive">
+  <div style="display:flex; align-items:flex-start; gap:var(--sp-3);">
+    <span style="font-size:1.5rem;">⚠️</span>
+    <div>
+      <div style="font-weight:700; color:var(--warning); margin-bottom:4px;">Low Biometric Confidence</div>
+      <div style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.75rem;">
+        Your typing pattern has deviated from your profile. Please verify your identity.
+      </div>
+      <div style="display:flex; gap:var(--sp-2);">
+        <a href="login.html" class="btn btn-sm btn-primary">Re-authenticate</a>
+        <button class="btn btn-sm btn-secondary" onclick="dismissReauth()">Continue</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { CaptureEngine } from './capture.js';
+import { API, AuthStore, WsAuthClient } from './app.js';
+
+// ── Page guard: redirect to login if not authenticated ──────────────────────
+if (!AuthStore.isLoggedIn()) {
+  window.location.href = 'login.html';
+}
+let currentUser = null;
+try {
+  const verify = await API.verifySession();
+  currentUser  = verify;
+} catch {
+  AuthStore.clear();
+  window.location.href = 'login.html';
+}
+
+// ── Populate user info ───────────────────────────────────────────────────────
+const user = AuthStore.getUser() ?? {};
+document.getElementById('dash-avatar').textContent   = (user.username ?? '?')[0].toUpperCase();
+document.getElementById('dash-username').textContent = user.username ?? '—';
+document.getElementById('detail-userid').textContent  = user.user_id ?? '—';
+document.getElementById('detail-username').textContent= user.username ?? '—';
+
+const now = new Date();
+document.getElementById('session-start-time').textContent = now.toLocaleTimeString();
+document.getElementById('detail-start').textContent = now.toLocaleString();
+
+if (AuthStore.isEnrolled()) {
+  document.getElementById('enrolled-badge').style.display = 'inline-flex';
+} else {
+  document.getElementById('enroll-reminder').style.display = 'block';
+}
+
+// ── Trust state ──────────────────────────────────────────────────────────────
+let trustHistory = [];
+const MAX_HISTORY = 30;
+
+// Sparkline canvas
+const sparkCanvas = document.getElementById('sparkline-canvas');
+const sparkCtx    = sparkCanvas.getContext('2d');
+sparkCanvas.width  = sparkCanvas.offsetWidth  || 280;
+sparkCanvas.height = 60;
+window.addEventListener('resize', () => {
+  sparkCanvas.width = sparkCanvas.offsetWidth;
+  drawSparkline();
+});
+
+function updateTrustUI(trustScore, rawScore, state, windowSize, scoreIndex) {
+  const pct = Math.round(trustScore * 100);
+
+  // SVG gauge
+  const circumference = 478;
+  const offset = circumference - (pct / 100) * circumference;
+  document.getElementById('trust-gauge-circle').style.strokeDashoffset = offset;
+
+  // Colors
+  const [c1, c2, colorClass] = state === 'allow'
+    ? ['#10B981', '#34D399', 'state-allow']
+    : state === 're-authenticate'
+    ? ['#F59E0B', '#FCD34D', 'state-warn']
+    : ['#EF4444', '#F87171', 'state-lock'];
+
+  document.getElementById('grad-stop-1').setAttribute('stop-color', c1);
+  document.getElementById('grad-stop-2').setAttribute('stop-color', c2);
+
+  // Percentage display
+  const pctEl = document.getElementById('trust-pct');
+  pctEl.textContent = `${pct}%`;
+  pctEl.className = `trust-pct ${colorClass}`;
+
+  // Card top border
+  const card = document.getElementById('trust-meter-card');
+  card.className = `trust-meter-card ${colorClass.replace('state-', 'state-')}`;
+
+  // State badge
+  const badge = document.getElementById('state-badge');
+  const [bClass, bIcon, bText] = state === 'allow'
+    ? ['allow', '✅', 'Verified — Allow']
+    : state === 're-authenticate'
+    ? ['warn',  '⚠️', 'Low Confidence — Re-authenticate']
+    : ['lock',  '🔒', 'Identity Mismatch — Locked'];
+  badge.className = `state-badge ${bClass}`;
+  badge.innerHTML = `${bIcon} ${bText}`;
+
+  // ARIA — use querySelector since the element has class not id
+  document.querySelector('.trust-gauge')?.setAttribute('aria-valuenow', pct);
+
+  // Sub-values
+  document.getElementById('raw-score-val').textContent  = rawScore != null ? `${Math.round(rawScore * 100)}%` : '—';
+  document.getElementById('window-size-val').textContent = windowSize ?? '—';
+  document.getElementById('score-index').textContent     = scoreIndex ?? 0;
+
+  // History + sparkline
+  trustHistory.push(pct);
+  if (trustHistory.length > MAX_HISTORY) trustHistory.shift();
+  drawSparkline();
+
+  // State actions
+  if (state === 'lock') {
+    logEvent('🔒', `Session LOCKED — trust dropped to ${pct}%`, 'danger');
+    document.getElementById('lock-overlay').classList.add('show');
+  } else if (state === 're-authenticate') {
+    logEvent('⚠️', `Low trust (${pct}%) — re-authentication recommended`, 'warn');
+    document.getElementById('reauth-banner').classList.add('show');
+  } else {
+    logEvent('✅', `Biometric verified — trust score ${pct}%`, 'success');
+  }
+}
+
+function drawSparkline() {
+  const W = sparkCanvas.width;
+  const H = sparkCanvas.height;
+  const ctx = sparkCtx;
+  ctx.clearRect(0, 0, W, H);
+
+  if (trustHistory.length < 2) return;
+
+  const step = W / (trustHistory.length - 1);
+  const pad  = 8;
+
+  // Gradient fill
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgba(37,99,235,0.2)');
+  grad.addColorStop(1, 'rgba(37,99,235,0)');
+
+  ctx.beginPath();
+  trustHistory.forEach((v, i) => {
+    const x = i * step;
+    const y = pad + ((100 - v) / 100) * (H - pad * 2);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  // Close fill path
+  ctx.lineTo((trustHistory.length - 1) * step, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  trustHistory.forEach((v, i) => {
+    const x = i * step;
+    const y = pad + ((100 - v) / 100) * (H - pad * 2);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#2563EB';
+  ctx.lineWidth   = 2;
+  ctx.lineJoin    = 'round';
+  ctx.stroke();
+
+  // Baseline markers
+  [65, 35].forEach(threshold => {
+    const y = pad + ((100 - threshold) / 100) * (H - pad * 2);
+    ctx.beginPath();
+    ctx.moveTo(0, y); ctx.lineTo(W, y);
+    ctx.strokeStyle = threshold === 65 ? 'rgba(16,185,129,.35)' : 'rgba(239,68,68,.35)';
+    ctx.lineWidth   = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+}
+
+// ── WebSocket client ─────────────────────────────────────────────────────────
+const wsClient = new WsAuthClient({
+  onScore: (msg) => {
+    setWsStatus('connected');
+    updateTrustUI(msg.trust_score, msg.raw_score, msg.state, msg.window_size, msg.score_index);
+  },
+  onError: (err) => {
+    setWsStatus('error');
+    logEvent('🔌', `WebSocket error: ${err}`, 'warn');
+  },
+  onClose: () => {
+    setWsStatus('reconnecting');
+  },
+});
+
+if (AuthStore.isEnrolled()) {
+  wsClient.connect();
+  setWsStatus('connecting');
+  logEvent('🔌', 'Connecting to continuous authentication stream…', 'info');
+} else {
+  setWsStatus('idle');
+}
+
+// ── Sandbox keystroke capture ─────────────────────────────────────────────
+const sandboxInput = document.getElementById('sandbox-input');
+let ksCount = 0;
+
+const sandboxEngine = new CaptureEngine({
+  target:      document,
+  targetElement: sandboxInput,
+  onKeystroke: (ks) => {
+    ksCount++;
+    document.getElementById('sandbox-ks-count').textContent = `${ksCount} keystrokes`;
+    document.getElementById('sandbox-rec-dot').style.display = 'inline-block';
+    if (AuthStore.isEnrolled()) {
+      wsClient.sendKeystroke(ks);
+    }
+  },
+});
+sandboxEngine.start();
+
+// ── Force score button ─────────────────────────────────────────────────────
+window.forceTrustScore = function() {
+  if (!AuthStore.isEnrolled()) {
+    logEvent('ℹ️', 'Not enrolled — enroll first to use trust scoring', 'info');
+    return;
+  }
+  wsClient.requestScore();
+  logEvent('⚡', 'Manual score requested', 'info');
+};
+
+// ── Logout ─────────────────────────────────────────────────────────────────
+window.handleLogout = async function() {
+  sandboxEngine.stop();
+  wsClient.disconnect();
+  await API.logout();        // invalidate server-side session row
+  AuthStore.clear();
+  window.location.href = 'login.html';
+};
+
+// ── Lock / reauth dismissal ────────────────────────────────────────────────
+// Lock overlay does NOT have a dismiss option — forces re-login via handleLogout().
+window.dismissReauth = function() { document.getElementById('reauth-banner').classList.remove('show'); };
+window.clearEventLog = function() {
+  document.getElementById('event-log').innerHTML = '';
+};
+
+// ── Event log ──────────────────────────────────────────────────────────────
+function logEvent(icon, text, type = 'info') {
+  const log = document.getElementById('event-log');
+  const row = document.createElement('div');
+  row.className = 'event-row';
+  row.innerHTML = `
+    <span class="event-time">${new Date().toLocaleTimeString()}</span>
+    <span class="event-icon">${icon}</span>
+    <span class="event-text">${text}</span>`;
+  log.prepend(row);
+  // Keep max 50 events
+  const rows = log.querySelectorAll('.event-row');
+  if (rows.length > 50) rows[rows.length - 1].remove();
+}
+
+function setWsStatus(state) {
+  const dot  = document.getElementById('ws-dot');
+  const text = document.getElementById('ws-status-text');
+  const map  = {
+    connected:    ['connected', 'Biometric stream active'],
+    connecting:   ['',          'Connecting…'],
+    reconnecting: ['',          'Reconnecting…'],
+    error:        ['error',     'Stream error'],
+    idle:         ['',          'Not enrolled'],
+  };
+  const [cls, label] = map[state] ?? ['', state];
+  dot.className  = `ws-dot ${cls}`;
+  text.textContent = label;
+}
+
+// ── Mock KPI animation ─────────────────────────────────────────────────────
+setInterval(() => {
+  const delta = () => (Math.random() - 0.5) * 10;
+  const kpi1 = document.getElementById('kpi-1');
+  const kpi2 = document.getElementById('kpi-2');
+  if (kpi1) kpi1.textContent = (1284 + Math.floor(delta())).toLocaleString();
+  if (kpi2) kpi2.textContent = (98.7 + delta() * 0.03).toFixed(1) + '%';
+}, 5000);
+</script>
+</body>
+</html>
